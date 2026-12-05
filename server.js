@@ -395,7 +395,7 @@ app.get('/api/state', (req, res) => {
     screenOffAt: config.screenOffAt === undefined ? '0:00' : config.screenOffAt, // false = never
     calendar: { ...calendarCache, noSchool: [...new Set([...calendarCache.noSchool, ...configDaysOff()])].sort() },
     google: google.status(),
-    chores: state.chores.map((c) => (c.date ? { ...c, doneOn: doneOn(c) } : c)),
+    chores: state.chores.map((c) => (c.date ? { ...c, doneOn: doneOn(c) } : withLate(c, today))),
     trash: trashChores(),
     doneToday: state.done[today] || [],
     stars: starCounts(),
@@ -481,7 +481,7 @@ function choreFields(body) {
 app.post('/api/chores', (req, res) => {
   const f = choreFields(req.body);
   if (!f) return res.status(400).json({ error: 'title required' });
-  state.chores.push({ id: id(), ...f });
+  state.chores.push({ id: id(), ...f, since: localDate() });
   saveState();
   res.json({ ok: true });
 });
@@ -490,6 +490,8 @@ app.put('/api/chores/:id', (req, res) => {
   if (!f) return res.status(400).json({ error: 'title required' });
   const item = findOr404(state.chores, req, res);
   if (!item) return;
+  // New days only count from today, so a change doesn't make an old day look missed.
+  if (String(f.days || []) !== String(item.days || [])) item.since = localDate();
   Object.assign(item, f);
   saveState();
   res.json({ ok: true });
@@ -511,6 +513,24 @@ app.post('/api/chores/:id/toggle', (req, res) => {
   saveState();
   res.json({ ok: true });
 });
+
+// A weekly chore missed on its last day carries over until it's done or its next day comes:
+// it gets `late` (the missed day) and `doneOn` (when it was finally checked off, if it was).
+// Daily chores don't carry over; tomorrow's covers them.
+function withLate(c, today) {
+  if (!c.days || !c.days.length) return c;
+  const base = new Date(`${today}T12:00`);
+  if (c.days.includes(base.getDay())) return c;
+  for (let back = 1; back < 7; back++) {
+    const d = new Date(base); d.setDate(d.getDate() - back);
+    if (!c.days.includes(d.getDay())) continue;
+    const late = localDate(d);
+    if (c.since && c.since > late) return c;
+    const done = Object.keys(state.done).sort().find((k) => k >= late && state.done[k].includes(c.id));
+    return { ...c, late, doneOn: done };
+  }
+  return c;
+}
 
 // The first day a one-time chore was checked off, on or after its date (so moving it to a new date starts it fresh).
 function doneOn(c) {
