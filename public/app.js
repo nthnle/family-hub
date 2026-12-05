@@ -1341,6 +1341,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'h' || k === 'escape') { e.preventDefault(); showView('home'); }
   else if (k === 'g') { e.preventDefault(); showView('grocery'); document.getElementById('grocery-input').focus(); }
   else if (k === 'f') { e.preventDefault(); showView('find'); findQ.focus(); }
+  else if (k === 'u' && currentView === 'calendar') { e.preventDefault(); refreshCalendar(); }
   else if (k === 'n' && currentView === 'chores') { e.preventDefault(); document.getElementById('ca-title').focus(); }
   else if (k === 'n' && S) { e.preventDefault(); openNoteDialog(); }
 });
@@ -1412,6 +1413,24 @@ async function act(fn) {
   try { await fn(); } catch (e) { console.error(e); }
   load(true);
 }
+
+// "Update calendar now" on the Week tab (or U): fetch from Google right away instead of waiting up to 10 minutes.
+const calRefreshBtn = document.getElementById('cal-refresh');
+const calRefreshLabel = calRefreshBtn.innerHTML;
+async function refreshCalendar() {
+  if (calRefreshBtn.disabled) return;
+  calRefreshBtn.disabled = true;
+  calRefreshBtn.textContent = 'Updating…';
+  let msg;
+  try {
+    const r = await api.send('POST', '/api/calendar/refresh');
+    msg = r.errors.length ? `Couldn’t update: ${r.errors.join('; ')}` : 'Updated ✓';
+    await load(true);
+  } catch { msg = 'Couldn’t reach the Kitchen Hub'; }
+  calRefreshBtn.textContent = msg;
+  setTimeout(() => { calRefreshBtn.innerHTML = calRefreshLabel; calRefreshBtn.disabled = false; }, 4000);
+}
+calRefreshBtn.addEventListener('click', refreshCalendar);
 
 async function load(force) {
   try {

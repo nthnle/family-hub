@@ -563,6 +563,8 @@ body:has(.status-badge:not([hidden])) .decor-corner.left { display: none; }
 .ev-status { margin: 0; min-height: 1.2em; font-size: 0.9em; color: var(--accent); }
 .ev-status:empty { display: none; }
 .ev-settings { align-self: flex-start; color: var(--muted); }
+.cal-refresh { display: flex; align-items: center; gap: 0.5em; width: 100%; margin: -0.4rem 0 1rem; border: 0; background: none; color: var(--muted); padding: 0.3em 0.8em; text-align: left; font-size: 0.9em; }
+.cal-refresh kbd { margin-left: auto; font: inherit; font-size: 0.8em; min-width: 1.5em; padding: 0.05em 0.35em; border-radius: 6px; background: var(--chip); text-align: center; }
 .add-event { width: 100%; margin-bottom: 1rem; border: 1.5px dashed color-mix(in srgb, var(--muted) 45%, transparent); background: none; color: var(--muted); border-radius: 0.8em; padding: 0.6em 0.8em; text-align: left; }
 .p-add { border: 0; border-radius: 999px; padding: 0.5rem 1rem; min-height: 2.6rem; background: var(--accent-fill); color: #fff; font: inherit; font-weight: 600; font-size: 0.95rem; }
 .p-ev.editable { cursor: pointer; border-radius: 10px; }

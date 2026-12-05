@@ -187,6 +187,7 @@ From sunset to sunrise every tab uses warm, dark colors. When the screen is left
 | `G` | Jump to the shopping list box |
 | Any letter (on Shopping) | Start typing a new item |
 | `N` | Post a new note (on Chores: start a new chore) |
+| `U` (on Week) | Update the calendar now instead of waiting up to 10 minutes |
 | `Ctrl+Z` | Undo the last check-off or removed note |
 | `←` `→` | Back and forward through the slideshow |
 | Any other key | Stop the slideshow, or wake the night screen |
