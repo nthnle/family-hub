@@ -352,7 +352,7 @@ function render() {
   const leftN = S.grocery.filter((i) => !i.done).length;
   document.getElementById('grocery-count').textContent = leftN ? `${leftN} to get` : '';
   document.getElementById('grocery-clear').hidden = !S.grocery.some((i) => i.done);
-  const recent = (S.recentGroceries || []).filter((t) => !S.grocery.some((i) => !i.done && i.text.toLowerCase() === t.toLowerCase())).slice(0, 10);
+  const recent = (S.recentGroceries || []).filter((t) => !S.grocery.some((i) => i.text.toLowerCase() === t.toLowerCase())).slice(0, 10); // checked ones are right there to tap
   document.getElementById('grocery-quick').replaceChildren(...(recent.length ? [el('div', { class: 'quick' }, el('span', { class: 'quick-label' }, 'Add again:'),
     recent.map((t) => quickChip(t, () => addGrocery(t),
       () => act(() => api.send('DELETE', `/api/grocery-history/${encodeURIComponent(t)}`)))))] : []));

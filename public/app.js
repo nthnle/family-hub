@@ -108,7 +108,11 @@ function toggleChore(c) {
 }
 // Grocery items removed on this screen, hidden while their Undo is showing.
 const hiddenGroceries = new Set();
-const groceryItems = () => S.grocery.filter((g) => !hiddenGroceries.has(g.id));
+// What's left to get first, then what's checked off.
+const groceryItems = () => {
+  const list = S.grocery.filter((g) => !hiddenGroceries.has(g.id));
+  return [...list.filter((g) => !g.done), ...list.filter((g) => g.done)];
+};
 function removeGrocery(g) {
   hiddenGroceries.add(g.id);
   renderAll();
@@ -154,7 +158,9 @@ const eventAttrs = (e) => ({ onclick: (ev) => { ev.stopPropagation(); openEvent(
 // ---------- quick-add groceries ----------
 const forgotten = new Set(); // "Add again" items forgotten on this screen, hidden while their Undo is showing
 function quickAdd(max) {
-  const items = (S.recentGroceries || []).filter((t) => !forgotten.has(t)).slice(0, max);
+  // Skip anything already on the list, checked or not: it's right there to tap.
+  const onList = new Set(S.grocery.map((g) => g.text.toLowerCase()));
+  const items = (S.recentGroceries || []).filter((t) => !forgotten.has(t) && !onList.has(t.toLowerCase())).slice(0, max);
   if (!items.length) return null;
   return el('div', { class: 'quick' }, el('span', { class: 'quick-label' }, 'Add again:'),
     items.map((t) => quickChip(t, () => act(() => api.send('POST', '/api/grocery', { text: t })), () => forgetGrocery(t))));
@@ -622,7 +628,7 @@ function homeEvening(d) {
         groceryItems().length ? el('div', { class: 'groc card-scroll' }, groceryItems().map((g) => el('button', { class: `groc-row${g.done ? ' done' : ''}`, onclick: () => toggleGrocery(g) },
           el('span', { class: 'groc-check' }, g.done ? icon('check') : null), el('span', {}, itemNodes(g.text)))))
           : el('p', { class: 'empty' }, 'The list is empty'),
-        quickAdd(6),
+        quickAdd(Math.max(0, 6 - groceryItems().length)), // the list itself gets the room first
         el('p', { class: 'muted small' }, 'Add more from your phone or the Shopping tab (press 4)'))));
 }
 

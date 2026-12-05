@@ -532,7 +532,7 @@ body:has(.status-badge:not([hidden])) .decor-corner.left { display: none; }
 .quick-pair .quick-chip { border-radius: 999px 0 0 999px; padding-right: 0.55em; }
 .quick-forget { border: 1px solid var(--input-border); border-left: 0; background: var(--panel); border-radius: 0 999px 999px 0; padding: 0 0.75em 0 0.5em; min-width: 2.4em; font-size: 0.8em; color: var(--muted); }
 .quick-forget:hover { color: var(--accent); border-color: var(--accent); }
-#grocery-quick .quick { font-size: 1.1rem; }
+#grocery-quick .quick { font-size: 1.1rem; margin-top: 1em; }
 
 /* event details */
 .ev-dialog { border: 0; border-radius: 22px; padding: 1.6rem 1.8rem; width: min(40rem, 90vw); background: var(--panel); color: var(--ink); box-shadow: 0 20px 60px rgba(40, 25, 10, 0.35); font-size: 1.15rem; }
