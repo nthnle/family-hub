@@ -424,7 +424,7 @@ body.dusk .holiday-chip { background: color-mix(in srgb, var(--hc) 30%, var(--pa
 .done .late-tag { display: none; }
 .board-chore .late-tag, .mini-chore .late-tag { display: block; width: fit-content; max-width: 100%; margin: 0.2em 0 0; white-space: normal; border-radius: 0.5em; }
 /* Narrow columns: the text and its tag stay inside the chore box. */
-.board-chore > span:last-child, .mini-chore > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.board-chore > span:last-child, .mini-chore > span:last-child { min-width: 0; overflow-wrap: break-word; }
 .bed-check { width: 1.6em; height: 1.6em; border-radius: 50%; border: 3px solid var(--check-border); flex: none; }
 .all-done { margin: 0.4em 0; padding: 0.7em; border-radius: 0.8em; background: #E6F3EA; color: #2F7A55; font-weight: 600; text-align: center; }
 .stars-today { margin-top: auto; padding-top: 0.8em; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 0.3em; }
@@ -816,8 +816,8 @@ body.phone .chore.done .muted { display: inline-block; text-decoration: none; }
 /* Vietnamese under the English ("vietnamese": true in config.json; see vi.js) */
 body:not(.bilingual) .vi { display: none; }
 .vi { display: block; font-size: 0.7em; font-weight: 500; color: var(--muted); letter-spacing: 0; line-height: 1.25; margin-top: 0.1em; }
-.vi-item { display: inline; font-size: 0.85em; margin: 0 0 0 0.5em; }
-.done .vi-item { color: inherit; }
+.vi-item { display: inline-block; font-size: 0.85em; margin: 0 0 0 0.5em; } /* wraps to the next line as a whole */
+.done .vi-item { color: inherit; text-decoration: line-through; } /* inline-block doesn't pick up the strike by itself */
 .tabs button > span { display: inline-flex; flex-direction: column; align-items: flex-start; line-height: 1.15; }
 .tabs .vi { font-size: 0.72em; margin: 0; color: inherit; opacity: 0.75; }
 .p-tabs .vi { font-size: 0.6rem; margin: 0; color: inherit; opacity: 0.8; line-height: 1.1; }
