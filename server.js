@@ -981,10 +981,26 @@ async function syncPhotoFaces() {
 // A fingerprint of every file's contents, so the same photo or video isn't added twice.
 // Read in pieces, so a big video isn't loaded into memory all at once.
 const PHOTO_INDEX = path.join(DATA_DIR, 'photo-index.json');
-const hashFile = (file) => new Promise((resolve, reject) => {
+const isJpeg = (name) => /\.jpe?g$/i.test(name);
+const hashFile = (file) => (isJpeg(file) ? hashJpegImage(file) : new Promise((resolve, reject) => {
   const h = crypto.createHash('sha256');
   fs.createReadStream(file).on('data', (d) => h.update(d)).on('end', () => resolve(h.digest('hex'))).on('error', reject);
-});
+}));
+// A phone can send the same photo twice with a few bytes of camera info changed, so for a JPEG
+// only the picture itself counts: everything from the start of the image data (the SOS marker) on.
+// The header is walked segment by segment, since the camera info can hold a small preview JPEG of its own.
+async function hashJpegImage(file) {
+  const b = await fs.promises.readFile(file);
+  let i = 2;
+  while (b[0] === 0xff && b[1] === 0xd8 && i + 4 <= b.length && b[i] === 0xff) {
+    const marker = b[i + 1];
+    if (marker === 0xda) break; // start of the image data
+    if (marker === 0xff) { i++; continue; } // padding
+    i += 2 + b.readUInt16BE(i + 2);
+  }
+  const start = i + 1 < b.length && b[i] === 0xff && b[i + 1] === 0xda ? i : 0; // not a JPEG we can read: the whole file
+  return `img:${crypto.createHash('sha256').update(b.subarray(start)).digest('hex')}`;
+}
 let photoIndex = {};
 try { photoIndex = JSON.parse(fs.readFileSync(PHOTO_INDEX, 'utf8')); } catch { /* rebuilt below */ }
 async function syncPhotoIndex(exclude = new Set()) {
@@ -994,7 +1010,8 @@ async function syncPhotoIndex(exclude = new Set()) {
   let changed = false;
   for (const name of Object.keys(photoIndex)) if (!names.has(name)) { delete photoIndex[name]; changed = true; }
   for (const name of names) {
-    if (photoIndex[name]) continue;
+    // JPEGs fingerprinted the old way (the whole file) get the picture-only one.
+    if (photoIndex[name] && (!isJpeg(name) || photoIndex[name].startsWith('img:'))) continue;
     try { photoIndex[name] = await hashFile(path.join(PHOTO_DIR, name)); changed = true; } catch { /* unreadable; skip */ }
   }
   if (changed) savePhotoIndex();
