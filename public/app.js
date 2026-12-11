@@ -1055,6 +1055,7 @@ async function loadVideo(name) {
     v.src = `/video/${encodeURIComponent(name)}`; // the light 30 fps copy (see server.js)
   }), 15000);
   const item = ok ? { name, video: true, src: v.src, ratio: v.videoWidth / v.videoHeight } : null;
+  if (ok && Number.isFinite(v.duration)) videoSecs.set(name, v.duration);
   v.removeAttribute('src'); v.load(); // let go of the file
   if (!item) { unplayable.add(name); console.warn(`Can't play ${name} on this PC; skipping it.`); }
   return item;
@@ -1101,6 +1102,16 @@ function discardSlide(slide) {
   slide.querySelectorAll('video').forEach((v) => { v.pause(); v.removeAttribute('src'); v.load(); });
   slide.remove();
 }
+// Videos get at most this share of the slideshow's time. Each photo and video comes up once per
+// shuffled round, but a minute-long video stays on screen as long as several photo slides, so without
+// this one long video filled much of the time. A video that comes up too soon waits for later.
+const VIDEO_SHARE = 0.2;
+const videoSecs = new Map(); // video name -> length in seconds, learned when it's first loaded
+let photoShownMs = 0, videoShownMs = 0;
+function videoTooSoon(name) {
+  const ms = (videoSecs.get(name) || 0) * 1000;
+  return videoShownMs + ms > VIDEO_SHARE * (photoShownMs + videoShownMs + ms);
+}
 // Keep a few photos loaded ahead, so the layout can be chosen by their shapes.
 function fillBuffer(n = 4) {
   return (filling ||= (async () => {
@@ -1108,7 +1119,19 @@ function fillBuffer(n = 4) {
       if (!photoQueue.length) photoQueue = shuffled(frameMedia().filter((p) => !photoBuffer.some((b) => b.name === p)));
       if (!photoQueue.length) break;
       const name = photoQueue.shift();
-      const p = isVideoName(name) ? await loadVideo(name) : await loadPhoto(name);
+      const video = isVideoName(name);
+      // A video that would go over its share goes to the back of the line while photos are still
+      // waiting (or sits out this round); with no photos at all, videos just play.
+      if (video && S.photos.length && videoTooSoon(name)) {
+        if (photoQueue.some((q) => !isVideoName(q))) photoQueue.push(name);
+        tries--; // nothing was loaded; a photo is still ahead in the line, or the line got shorter
+        continue;
+      }
+      const p = video ? await loadVideo(name) : await loadPhoto(name);
+      if (p && video && S.photos.length && videoTooSoon(name)) { // its length was only known once loaded
+        if (photoQueue.some((q) => !isVideoName(q))) photoQueue.push(name);
+        continue;
+      }
       if (p) photoBuffer.push(p);
     }
   })().finally(() => { filling = null; }));
@@ -1223,8 +1246,13 @@ async function showSlide(layout, run) {
   aimAtFaces(slide);
   requestAnimationFrame(() => requestAnimationFrame(() => slide.classList.add('on')));
   setTimeout(() => old.forEach(discardSlide), 1600);
-  if (video) playSlideVideo(video, run);
-  else frameTimer = setTimeout(() => showNext(run), ms);
+  if (video) {
+    videoShownMs += (videoSecs.get(layout.photos[0].name) || 0) * 1000;
+    playSlideVideo(video, run);
+  } else {
+    photoShownMs += ms;
+    frameTimer = setTimeout(() => showNext(run), ms);
+  }
   fillBuffer(); // load the next photos while this slide is up
 }
 // Plays the whole video, then moves on. If the browser won't start it with sound
