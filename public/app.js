@@ -1181,6 +1181,7 @@ function buildSlide(layout) {
 }
 // A cropped photo is normally cut evenly from both sides. When the server found faces in it,
 // cut it so they sit in the middle of the spot instead (as far as the photo allows), and zoom toward them.
+// With no faces, the server gives the spot that stands out most instead (a box with no size).
 function aimAtFaces(slide) {
   for (const img of slide.querySelectorAll('img[data-name]')) {
     const box = S.photoFaces && S.photoFaces[img.dataset.name];

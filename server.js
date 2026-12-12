@@ -905,9 +905,12 @@ async function syncPhotoDates() {
 }
 
 // Where the faces are in each photo, so the slideshow keeps them in view when it crops: the box around
-// the main faces as fractions of the photo ({x, y, w, h}), or null when there are none. Found once per
-// photo by the face detector built into Windows (scripts/faces.ps1); faces much smaller than the biggest
-// one are people in the background and don't count.
+// the main faces as fractions of the photo ({x, y, w, h}). Found once per photo by the face detector built
+// into Windows (scripts/faces.ps1); faces much smaller than the biggest one are people in the background
+// and don't count. That detector only sees faces that are about upright, so a photo with none is tried
+// again turned a little each way (a selfie, a baby lying down). Still none (a profile, a cat): the spot
+// that stands out most, by sharp's "attention" crop, as a box with no size ({x, y, w: 0, h: 0, spot: true}).
+// false: nothing to aim at (the photo couldn't be read). null is from before the retries and gets another go.
 const PHOTO_FACES = path.join(DATA_DIR, 'photo-faces.json');
 let photoFaces = {};
 try { photoFaces = JSON.parse(fs.readFileSync(PHOTO_FACES, 'utf8')); } catch { /* rebuilt below */ }
@@ -924,6 +927,22 @@ function findFaces(files) {
         else resolve(rows);
       });
   });
+}
+// Turned copies tried when none are found upright, in degrees clockwise.
+const FACE_TILTS = [25, -25, 45, -45];
+// A face found in a copy turned `deg` (the canvas grows to fit the turn), put back in the upright photo.
+function untilt([x, y, w, h], deg, W, H, tw, th) {
+  const a = (deg * Math.PI) / 180, du = x + w / 2 - tw / 2, dv = y + h / 2 - th / 2;
+  const cx = du * Math.cos(a) + dv * Math.sin(a) + W / 2, cy = -du * Math.sin(a) + dv * Math.cos(a) + H / 2;
+  return [cx - w / 2, cy - h / 2, w, h];
+}
+// The spot sharp's attention crop would keep, as fractions: a full-width band finds how high, a full-height band how far across.
+async function attentionSpot(file) {
+  const { width: W, height: H } = await sharp(file).metadata();
+  const band = (w, h) => sharp(file).resize(w, h, { fit: 'cover', position: sharp.strategy.attention }).toBuffer({ resolveWithObject: true }).then((r) => r.info);
+  const across = await band(W, Math.round(H * 0.35)), down = await band(Math.round(W * 0.35), H);
+  const r = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+  return { x: r((-(down.cropOffsetLeft || 0) + W * 0.175) / W), y: r((-(across.cropOffsetTop || 0) + H * 0.175) / H), w: 0, h: 0, spot: true };
 }
 function faceBox({ w, h, faces }) {
   if (!faces || !faces.length) return null;
@@ -942,7 +961,7 @@ async function syncPhotoFaces() {
     const names = new Set(listPhotos());
     let changed = false;
     for (const name of Object.keys(photoFaces)) if (!names.has(name)) { delete photoFaces[name]; changed = true; }
-    const todo = [...names].filter((n) => !(n in photoFaces));
+    const todo = [...names].filter((n) => !(n in photoFaces) || photoFaces[n] === null);
     fs.mkdirSync(UPLOAD_TMP, { recursive: true });
     for (let i = 0; i < todo.length; i += 20) {
       // Upright (phones store the turn separately) and small: the detector is quick at this size.
@@ -952,14 +971,44 @@ async function syncPhotoFaces() {
         try {
           await sharp(path.join(PHOTO_DIR, name), { failOn: 'none' }).rotate().resize(1024, 1024, { fit: 'inside' }).jpeg({ quality: 85 }).toFile(file);
           batch.push({ name, file });
-        } catch { photoFaces[name] = null; changed = true; }
+        } catch { photoFaces[name] = false; changed = true; }
       }
       if (!batch.length) continue;
       try {
+        const rowFor = (rows, file) => rows.find((r) => r.file && !r.error && path.resolve(r.file) === path.resolve(file));
         const rows = await findFaces(batch.map((b) => b.file));
+        const none = [];
         for (const b of batch) {
-          const row = rows.find((r) => r.file && path.resolve(r.file) === path.resolve(b.file));
-          if (row && !row.error) { photoFaces[b.name] = faceBox(row); changed = true; }
+          const row = rowFor(rows, b.file);
+          if (!row) continue; // couldn't check it this time; tried again next time
+          b.w = row.w; b.h = row.h;
+          const box = faceBox(row);
+          if (box) { photoFaces[b.name] = box; changed = true; } else none.push(b);
+        }
+        // None found upright: try turned copies, then fall back to the spot that stands out.
+        if (none.length) {
+          const tilted = [];
+          for (const b of none) {
+            for (const deg of FACE_TILTS) {
+              const file = b.file.replace(/.jpg$/, `-t${deg}.jpg`);
+              try {
+                const info = await sharp(b.file).rotate(deg, { background: '#808080' }).jpeg({ quality: 85 }).toFile(file);
+                tilted.push({ b, deg, file, tw: info.width, th: info.height });
+              } catch { /* skip this turn */ }
+            }
+          }
+          const trows = tilted.length ? await findFaces(tilted.map((t) => t.file)) : [];
+          for (const b of none) {
+            const faces = [];
+            for (const t of tilted.filter((t) => t.b === b)) {
+              const row = rowFor(trows, t.file);
+              if (row) faces.push(...row.faces.map((f) => untilt(f, t.deg, b.w, b.h, t.tw, t.th))); // a face can show up at one turn and not another
+            }
+            let box = faceBox({ w: b.w, h: b.h, faces });
+            if (!box) box = await attentionSpot(b.file).catch(() => false);
+            photoFaces[b.name] = box; changed = true;
+          }
+          for (const t of tilted) fs.rm(t.file, { force: true }, () => {});
         }
       } catch (err) {
         console.error('Face detection unavailable:', err.message);
