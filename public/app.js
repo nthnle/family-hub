@@ -1181,7 +1181,8 @@ function buildSlide(layout) {
 }
 // A cropped photo is normally cut evenly from both sides. When the server found faces in it,
 // cut it so they sit in the middle of the spot instead (as far as the photo allows), and zoom toward them.
-// With no faces, the server gives the spot that stands out most instead (a box with no size).
+// The box takes in cats too; when it won't all fit, the faces (box.people) stay in view first.
+// With no faces or cats, the server gives the spot that stands out most instead (a box with no size).
 function aimAtFaces(slide) {
   for (const img of slide.querySelectorAll('img[data-name]')) {
     const box = S.photoFaces && S.photoFaces[img.dataset.name];
@@ -1191,15 +1192,24 @@ function aimAtFaces(slide) {
     const ratio = Number(img.dataset.ratio);
     // How much of the photo's width and height fits in the spot when it fills it.
     const seenW = Math.min(1, cw / ch / ratio), seenH = Math.min(1, (ch / cw) * ratio);
-    const aim = (center, seen) => (seen >= 1 ? 0.5 : Math.min(1, Math.max(0, (center - seen / 2) / (1 - seen))));
+    // Where the part in view starts (as a fraction of the photo), turned into the object-position fraction:
+    // centered on the box, then moved as little as needed to keep the faces in, then kept inside the photo.
+    const aim = (start, size, seen, keepStart, keepSize) => {
+      if (seen >= 1) return 0.5;
+      let t = start + size / 2 - seen / 2;
+      if (keepSize != null && keepSize <= seen) t = Math.min(keepStart, Math.max(keepStart + keepSize - seen, t));
+      return Math.min(1, Math.max(0, t / (1 - seen)));
+    };
+    const p = box.people;
     const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
-    const px = aim(cx, seenW), py = aim(cy, seenH);
+    const px = aim(box.x, box.w, seenW, p && p.x, p && p.w), py = aim(box.y, box.h, seenH, p && p.y, p && p.h);
     const pos = `${(px * 100).toFixed(1)}% ${(py * 100).toFixed(1)}%`;
     img.style.objectPosition = pos;
     img.parentNode.style.backgroundPosition = pos; // the still copy behind it lines up too
     // Where the faces end up in the spot, as the point to zoom toward.
     const at = (center, seen, p) => (seen >= 1 ? center : (center - p * (1 - seen)) / seen);
-    img.style.transformOrigin = `${(at(cx, seenW, px) * 100).toFixed(1)}% ${(at(cy, seenH, py) * 100).toFixed(1)}%`;
+    const zx = p ? p.x + p.w / 2 : cx, zy = p ? p.y + p.h / 2 : cy; // toward the faces when there are cats too
+    img.style.transformOrigin = `${(at(zx, seenW, px) * 100).toFixed(1)}% ${(at(zy, seenH, py) * 100).toFixed(1)}%`;
   }
 }
 

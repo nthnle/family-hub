@@ -908,7 +908,8 @@ async function syncPhotoDates() {
 // the main faces as fractions of the photo ({x, y, w, h}). Found once per photo by YuNet, a small face
 // detector (models/, MIT license) run with onnxruntime; it finds faces turned away, tilted or looking down,
 // which the detector built into Windows missed. Faces much smaller than the biggest one are people in the
-// background and don't count. No faces (a cat, a view): the spot that stands out most, by sharp's
+// background and don't count. Cats are found too, by YOLOX (models/, Apache 2.0 license), and kept in
+// the box along with the faces. No faces or cats (a view): the spot that stands out most, by sharp's
 // "attention" crop, as a box with no size ({x, y, w: 0, h: 0, spot: true}). { none: true }: nothing to aim at.
 // Each entry notes how it was found (`by`), so photos are looked at again when a better way is available.
 const PHOTO_FACES = path.join(DATA_DIR, 'photo-faces.json');
@@ -918,8 +919,47 @@ let ort = null;
 try { ort = require('onnxruntime-node'); } catch { console.warn('onnxruntime-node is missing: run "npm install" so the slideshow can find faces.'); }
 const FACE_MODEL = path.join(ROOT, 'models', 'face_detection_yunet_2023mar.onnx');
 const FACE_SIZE = 640; // the model looks at a 640 × 640 picture
+// How sure the model must be: a photo has people in it when one face is FACE_SURE; then fainter
+// ones (FACE_MAYBE: a baby half hidden, a face in shadow) count too, so the crop takes in everyone.
+const FACE_SURE = 0.6, FACE_MAYBE = 0.5;
 let faceModel = null; // the loaded model (a promise), or null when it can't be used
-const faceMethod = () => (ort && fs.existsSync(FACE_MODEL) ? 'yunet' : 'attention');
+const FACES_BY = 'yunet2+pets2'; // a new name here looks at every photo again
+const PET_MODEL = path.join(ROOT, 'models', 'object_detection_yolox_2022nov_int8.onnx');
+let petModel = null;
+// YOLOX knows 80 kinds of things. Pets: cat, and dog and bear, which it sometimes calls a curled-up or blurry cat.
+const PET_KINDS = [15, 16, 21], PET_SURE = 0.45;
+// The pets in a photo as [x, y, w, h] in pixels of the upright photo. Slow on an older PC (a few seconds a photo).
+async function findPets(file, W, H) {
+  if (!fs.existsSync(PET_MODEL)) return [];
+  petModel ||= ort.InferenceSession.create(PET_MODEL, { intraOpNumThreads: 2 });
+  const session = await petModel;
+  // Shrunk into the top left of the square, on gray, as red, green, blue planes.
+  const { data } = await sharp(file, { failOn: 'none' }).rotate().resize(FACE_SIZE, FACE_SIZE, { fit: 'contain', position: 'left top', background: { r: 114, g: 114, b: 114 } }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const N = FACE_SIZE * FACE_SIZE, input = new Float32Array(3 * N);
+  for (let i = 0; i < N; i++) { input[i] = data[i * 3]; input[N + i] = data[i * 3 + 1]; input[2 * N + i] = data[i * 3 + 2]; }
+  const out = (await session.run({ images: new ort.Tensor('float32', input, [1, 3, FACE_SIZE, FACE_SIZE]) })).output.data;
+  const scale = Math.min(FACE_SIZE / W, FACE_SIZE / H), found = [];
+  // One row per grid cell (8, 16 and 32 px): the box, how sure it is something's there, then a score per kind.
+  let row = 0;
+  for (const s of [8, 16, 32]) for (let gy = 0; gy < FACE_SIZE / s; gy++) for (let gx = 0; gx < FACE_SIZE / s; gx++, row++) {
+    const o = row * 85, score = out[o + 4] * Math.max(...PET_KINDS.map((k) => out[o + 5 + k]));
+    if (score < PET_SURE) continue;
+    const cx = (out[o] + gx) * s, cy = (out[o + 1] + gy) * s, w = Math.exp(out[o + 2]) * s, h = Math.exp(out[o + 3]) * s;
+    found.push({ score, f: [(cx - w / 2) / scale, (cy - h / 2) / scale, w / scale, h / scale] });
+  }
+  return keepBest(found);
+}
+// Neighboring cells find the same thing: keep the surest of each overlapping group.
+function keepBest(found) {
+  const overlap = (a, b) => {
+    const iw = Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0])), ih = Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));
+    return (iw * ih) / (a[2] * a[3] + b[2] * b[3] - iw * ih);
+  };
+  const keep = [];
+  for (const { f } of found.sort((a, b) => b.score - a.score)) if (!keep.some((k) => overlap(k, f) > 0.3)) keep.push(f);
+  return keep;
+}
+const faceMethod = () => (ort && fs.existsSync(FACE_MODEL) ? FACES_BY : 'attention');
 // The faces in a photo as [x, y, w, h] in pixels of the upright photo, with the photo's size.
 async function findFaces(file) {
   faceModel ||= ort.InferenceSession.create(FACE_MODEL, { intraOpNumThreads: 2 }); // leave the kitchen screen some CPU
@@ -938,20 +978,14 @@ async function findFaces(file) {
     const clamp = (v) => Math.min(1, Math.max(0, v));
     for (let i = 0; i < cls.length; i++) {
       const score = Math.sqrt(clamp(cls[i]) * clamp(obj[i]));
-      if (score < 0.6) continue;
+      if (score < FACE_MAYBE) continue;
       const cx = ((i % cols) + box[i * 4]) * s, cy = (Math.floor(i / cols) + box[i * 4 + 1]) * s;
       const w = Math.exp(box[i * 4 + 2]) * s, h = Math.exp(box[i * 4 + 3]) * s;
       found.push({ score, f: [(cx - w / 2) / scale, (cy - h / 2) / scale, w / scale, h / scale] });
     }
   }
-  // Neighboring cells find the same face: keep the surest of each overlapping group.
-  const overlap = (a, b) => {
-    const iw = Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0])), ih = Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));
-    return (iw * ih) / (a[2] * a[3] + b[2] * b[3] - iw * ih);
-  };
-  const faces = [];
-  for (const { f } of found.sort((a, b) => b.score - a.score)) if (!faces.some((k) => overlap(k, f) > 0.3)) faces.push(f);
-  return { w: W, h: H, faces };
+  const sure = found.some((x) => x.score >= FACE_SURE);
+  return { w: W, h: H, faces: sure ? keepBest(found) : [], pets: await findPets(file, W, H).catch((err) => { console.error(`Couldn't look for pets in ${path.basename(file)}:`, err.message); return []; }) };
 }
 // The spot sharp's attention crop would keep, as fractions: a full-width band finds how high, a full-height band how far across.
 async function attentionSpot(file) {
@@ -963,14 +997,20 @@ async function attentionSpot(file) {
   const r = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
   return { x: r((-(down.cropOffsetLeft || 0) + W * 0.175) / W), y: r((-(across.cropOffsetTop || 0) + H * 0.175) / H), w: 0, h: 0, spot: true };
 }
-function faceBox({ w, h, faces }) {
-  if (!faces || !faces.length) return null;
-  const biggest = Math.max(...faces.map((f) => f[2]));
+// The box around the main faces and the pets. With both, `people` is the box around just the faces:
+// when everything won't fit in the spot, the slideshow keeps the faces in view first.
+function faceBox({ w, h, faces, pets = [] }) {
+  const biggest = Math.max(0, ...faces.map((f) => f[2]));
   const main = faces.filter((f) => f[2] >= biggest * 0.4);
-  const x1 = Math.max(0, Math.min(...main.map((f) => f[0]))), y1 = Math.max(0, Math.min(...main.map((f) => f[1])));
-  const x2 = Math.min(w, Math.max(...main.map((f) => f[0] + f[2]))), y2 = Math.min(h, Math.max(...main.map((f) => f[1] + f[3])));
-  const r = (v) => Math.round(v * 1000) / 1000;
-  return { x: r(x1 / w), y: r(y1 / h), w: r((x2 - x1) / w), h: r((y2 - y1) / h) };
+  const around = (list) => {
+    const x1 = Math.max(0, Math.min(...list.map((f) => f[0]))), y1 = Math.max(0, Math.min(...list.map((f) => f[1])));
+    const x2 = Math.min(w, Math.max(...list.map((f) => f[0] + f[2]))), y2 = Math.min(h, Math.max(...list.map((f) => f[1] + f[3])));
+    const r = (v) => Math.round(v * 1000) / 1000;
+    return { x: r(x1 / w), y: r(y1 / h), w: r((x2 - x1) / w), h: r((y2 - y1) / h) };
+  };
+  if (!main.length && !pets.length) return null;
+  if (!pets.length) return around(main);
+  return main.length ? { ...around([...main, ...pets]), people: around(main) } : around(pets);
 }
 let facingPhotos = false;
 async function syncPhotoFaces() {
@@ -991,7 +1031,7 @@ async function syncPhotoFaces() {
       if (photoFaces[name] && photoFaces[name].by === method) continue;
       const file = path.join(PHOTO_DIR, name);
       let box = null;
-      if (method === 'yunet') {
+      if (method === FACES_BY) {
         try { box = faceBox(await findFaces(file)); } catch (err) {
           if (!fs.existsSync(file)) continue; // deleted meanwhile
           console.error(`Couldn't look for faces in ${name}:`, err.message);

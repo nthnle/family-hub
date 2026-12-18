@@ -15,7 +15,7 @@ A family calendar, chore chart, shopping list, notes board and photo frame for a
 - **Notes.** Post a note from your phone, or with *+ Add a note* on the kitchen screen ("Dentist forms are on the counter"); it shows on the kitchen screen for a day, three days or a week.
 - **Countdowns.** "Thanksgiving in 3 days", birthdays that repeat every year. Big holidays (Thanksgiving, Christmas, Halloween…) count down automatically from your holiday calendar.
 - **Weather.** Current conditions, a 7-day forecast, rain timing, air quality, UV, sunrise and sunset — and National Weather Service alerts (US) as a banner that stays on screen.
-- **Photo frame.** Upload photos and videos from your phone; when nobody's using the screen it shows them as a slideshow, pairing portrait photos side by side, each with the date it was taken (when the photo has one). When a photo has to be cropped to fill its spot, the crop keeps people's faces in view, even ones turned away or looking down (found once per photo, on the PC, by a small face detector); with no faces, it keeps the part that stands out, like the cat. Use ← and → to go back and forward. Videos play full screen from start to finish, muted unless you turn sound on. The PC makes a light 1080p, 30 fps copy of each video for the slideshow (phones often record at 60 or 120 fps, which older PCs can't play smoothly), so a new video joins the slideshow a minute or so after it's uploaded.
+- **Photo frame.** Upload photos and videos from your phone; when nobody's using the screen it shows them as a slideshow, pairing portrait photos side by side, each with the date it was taken (when the photo has one). When a photo has to be cropped to fill its spot, the crop keeps people's faces in view, even ones turned away or looking down (found once per photo, on the PC, by small detectors), and cats in view too; with neither, it keeps the part that stands out. Use ← and → to go back and forward. Videos play full screen from start to finish, muted unless you turn sound on. The PC makes a light 1080p, 30 fps copy of each video for the slideshow (phones often record at 60 or 120 fps, which older PCs can't play smoothly), so a new video joins the slideshow a minute or so after it's uploaded.
 - **On your phone, anywhere.** The phone page has the same Today, Calendar, Chores and Shopping as the kitchen screen, with the editors under *More*. It keeps the last copy on the phone, so the shopping list still works in a store with no signal and syncs what you check off once you’re back online.
 - **Watch.** Big buttons that open Netflix, YouTube, Disney+ and others in Edge.
 - **Easy on the eyes.** Warm, dark colors from sunset to sunrise.
@@ -247,7 +247,7 @@ Back up the `data` folder to keep your lists, photos and videos.
 
 ## For developers
 
-Requires [Node.js](https://nodejs.org) 20.9 or newer. `npm install` also downloads ffmpeg (via `ffmpeg-static`), used to make the slideshow copies of videos, and `onnxruntime-node`, which runs the face detector.
+Requires [Node.js](https://nodejs.org) 20.9 or newer. `npm install` also downloads ffmpeg (via `ffmpeg-static`), used to make the slideshow copies of videos, and `onnxruntime-node`, which runs the face and cat detectors.
 
 ```bash
 npm install
@@ -266,7 +266,7 @@ npm start                            # http://localhost:8080 and /phone
 | `public/shared.js` | Helpers used by both pages (DOM builder, countdowns, alert banners, weather icons, events for a day). |
 | `public/holidays.js` | Holiday dates (including Easter, Thanksgiving and Lunar New Year), seasons, and the drawings for the garlands, corner piles and drifting pieces. |
 | `public/style.css` | All styles; colors are CSS variables, swapped for the dusk theme. |
-| `models/` | [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) (MIT license, `LICENSE-yunet`), the face detector the server runs on new photos so the slideshow crops around faces; results go in `data/photo-faces.json`. |
+| `models/` | [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) (MIT license, `LICENSE-yunet`), the face detector the server runs on new photos so the slideshow crops around faces, and [YOLOX](https://github.com/opencv/opencv_zoo/tree/main/models/object_detection_yolox) (Apache 2.0, `LICENSE-yolox`), which finds the cats; results go in `data/photo-faces.json`. |
 | `scripts/setup.ps1` | One-time Windows setup (run as administrator). |
 | `scripts/start-kiosk.ps1` | Runs at sign-in: keeps the server running and opens Edge full screen. |
 
