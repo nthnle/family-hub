@@ -23,8 +23,10 @@ $port = (Get-Content config.json -Raw | ConvertFrom-Json).port
 if (-not $port) { $port = 8080 }
 
 # 3. Let phones on the home network reach the phone page (private networks only)
-if (-not (Get-NetFirewallRule -DisplayName 'Kitchen Hub' -ErrorAction SilentlyContinue)) {
-    New-NetFirewallRule -DisplayName 'Kitchen Hub' -Direction Inbound -Protocol TCP -LocalPort $port -Profile Private -Action Allow | Out-Null
+#    (Before the rename it was called Kitchen Hub; that rule goes, so there aren't two.)
+Remove-NetFirewallRule -DisplayName 'Kitchen Hub' -ErrorAction SilentlyContinue
+if (-not (Get-NetFirewallRule -DisplayName 'Family Hub' -ErrorAction SilentlyContinue)) {
+    New-NetFirewallRule -DisplayName 'Family Hub' -Direction Inbound -Protocol TCP -LocalPort $port -Profile Private -Action Allow | Out-Null
 }
 $net = Get-NetConnectionProfile | Where-Object { $_.IPv4Connectivity -ne 'Disconnected' }
 foreach ($n in $net) {
@@ -35,7 +37,7 @@ foreach ($n in $net) {
 }
 
 # 3b. Stop Edge "startup boost" from keeping Edge running in the background,
-#     which makes it ignore the full-screen setting when Kitchen Hub opens.
+#     which makes it ignore the full-screen setting when Family Hub opens.
 $edgePolicy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
 New-Item -Path $edgePolicy -Force | Out-Null
 Set-ItemProperty -Path $edgePolicy -Name StartupBoostEnabled -Value 0 -Type DWord
@@ -48,7 +50,8 @@ powercfg /change monitor-timeout-ac 0
 # 5. Start at sign-in
 $startup = [Environment]::GetFolderPath('Startup')
 $shell = New-Object -ComObject WScript.Shell
-$lnk = $shell.CreateShortcut((Join-Path $startup 'Kitchen Hub.lnk'))
+Remove-Item (Join-Path $startup 'Kitchen Hub.lnk') -ErrorAction SilentlyContinue # its name before the rename; two would start it twice
+$lnk = $shell.CreateShortcut((Join-Path $startup 'Family Hub.lnk'))
 $lnk.TargetPath = 'powershell.exe'
 $lnk.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$root\scripts\start-kiosk.ps1`""
 $lnk.WorkingDirectory = $root

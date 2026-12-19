@@ -1,5 +1,5 @@
 # Runs at sign-in (via the Startup folder shortcut that setup.ps1 creates).
-# Starts the Kitchen Hub server, restarting it if it ever stops, then opens the display full screen.
+# Starts the Family Hub server, restarting it if it ever stops, then opens the display full screen.
 param([switch]$Watchdog, [switch]$WifiHeal)
 
 $root = Split-Path $PSScriptRoot -Parent
@@ -98,7 +98,7 @@ public static class KioskWin {
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 for ($i = 0; $i -lt 30; $i++) {
     Start-Sleep -Seconds 1
-    $win = Get-Process msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like 'Kitchen Hub*' } | Select-Object -First 1
+    $win = Get-Process msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like 'Family Hub*' } | Select-Object -First 1
     if (-not $win) { continue }
     Start-Sleep -Seconds 2 # let the window settle
     $r = New-Object KioskWin+RECT

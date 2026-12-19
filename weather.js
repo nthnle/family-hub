@@ -4,7 +4,7 @@
 // Both sources are turned into Open-Meteo's shape, which is what the screens read.
 const fs = require('fs');
 
-const NWS_HEADERS = { 'User-Agent': 'KitchenHub/1.0 (home kitchen display)', Accept: 'application/geo+json' };
+const NWS_HEADERS = { 'User-Agent': 'FamilyHub/1.0 (home kitchen display)', Accept: 'application/geo+json' };
 const pad = (n) => String(n).padStart(2, '0');
 const localDay = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 // "2026-12-01T07:00", local time, like Open-Meteo's timezone=auto

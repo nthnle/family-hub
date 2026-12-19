@@ -58,7 +58,7 @@ function createGoogle({ config, file, port }) {
     if (!verifier) throw new Error('That sign-in link expired. Try again.');
     pending.delete(state);
     const j = await tokenRequest({ grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: verifier });
-    if (!j.refresh_token) throw new Error('Google didn’t return a lasting sign-in. Remove Kitchen Hub at myaccount.google.com/permissions and try again.');
+    if (!j.refresh_token) throw new Error('Google didn’t return a lasting sign-in. Remove Family Hub at myaccount.google.com/permissions and try again.');
     saved = { refreshToken: j.refresh_token };
     access = { token: j.access_token, expires: Date.now() + (j.expires_in - 60) * 1000 };
     problem = null;

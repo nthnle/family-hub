@@ -1,6 +1,6 @@
 {
-  "name": "Kitchen Hub",
-  "short_name": "Kitchen Hub",
+  "name": "Family Hub",
+  "short_name": "Family Hub",
   "description": "Notes, groceries, chores and photos for the kitchen screen",
   "start_url": "/phone",
   "scope": "/",

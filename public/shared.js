@@ -335,7 +335,7 @@ function openEventEditor({ event = null, day = new Date(), onDone = () => {} } =
       dlg.close();
       onDone();
     } catch (err) {
-      status.textContent = /fetch|network/i.test(err.message) ? 'Couldn’t reach the Kitchen Hub. Try again.' : err.message;
+      status.textContent = /fetch|network/i.test(err.message) ? 'Couldn’t reach the Family Hub. Try again.' : err.message;
       dlg.querySelectorAll('button').forEach((b) => { b.disabled = false; });
     }
   }

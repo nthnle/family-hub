@@ -1416,7 +1416,7 @@ let lastLoadOk = Date.now(), lastWeatherOk = 0, calFailingSince = 0;
 const startedAt = Date.now();
 function renderStatus() {
   const msgs = [];
-  if (Date.now() - lastLoadOk > 60e3) msgs.push('Can’t reach the Kitchen Hub server');
+  if (Date.now() - lastLoadOk > 60e3) msgs.push('Can’t reach the Family Hub server');
   else if (S) {
     const f = S.calendar.fetchedAt && new Date(S.calendar.fetchedAt);
     // The server retries every minute, so only speak up if it's still failing after 5 minutes.
@@ -1471,7 +1471,7 @@ async function refreshCalendar() {
     const r = await api.send('POST', '/api/calendar/refresh');
     msg = r.errors.length ? `Couldn’t update: ${r.errors.join('; ')}` : 'Updated ✓';
     await load(true);
-  } catch { msg = 'Couldn’t reach the Kitchen Hub'; }
+  } catch { msg = 'Couldn’t reach the Family Hub'; }
   calRefreshBtn.textContent = msg;
   setTimeout(() => { calRefreshBtn.innerHTML = calRefreshLabel; calRefreshBtn.disabled = false; }, 4000);
 }
@@ -1493,7 +1493,7 @@ async function load(force) {
     renderAlerts(); renderHome(); renderStatus();
     makeStills();
   } catch (e) {
-    if (Date.now() - lastLoadOk > 15e3) document.getElementById('cal-status').textContent = 'Can’t reach the Kitchen Hub server. Retrying…';
+    if (Date.now() - lastLoadOk > 15e3) document.getElementById('cal-status').textContent = 'Can’t reach the Family Hub server. Retrying…';
   }}
 
 tickClock();

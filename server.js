@@ -1,4 +1,4 @@
-// Kitchen Hub: a local server for the kitchen display and the phone editor.
+// Family Hub: a local server for the kitchen display and the phone editor.
 // Data lives in data/ (state.json + photos/). Settings live in config.json.
 const fs = require('fs');
 const path = require('path');
@@ -187,7 +187,7 @@ async function refreshCalendars() {
   const holidays = new Map(); // date -> { title, date }
   const noSchool = new Set();
   const errors = [];
-  // One event, from either source. `start`/`end` are Dates; `extra` marks events Kitchen Hub can change.
+  // One event, from either source. `start`/`end` are Dates; `extra` marks events Family Hub can change.
   function addEvent(cal, raw, allDay, start, end, location, description, extra = {}) {
     const { person, title } = personFromTitle(raw);
     for (const day of noSchoolDays({ start, end }, cal, raw)) noSchool.add(day);
@@ -292,7 +292,7 @@ async function refreshAlerts() {
   try {
     const point = `${Number(w.latitude).toFixed(4)},${Number(w.longitude).toFixed(4)}`;
     const r = await fetch(`https://api.weather.gov/alerts/active?point=${point}`, {
-      headers: { 'User-Agent': 'KitchenHub/1.0 (home kitchen display)', Accept: 'application/geo+json' },
+      headers: { 'User-Agent': 'FamilyHub/1.0 (home kitchen display)', Accept: 'application/geo+json' },
       signal: AbortSignal.timeout(20000),
     });
     if (!r.ok) throw new Error(`weather.gov answered ${r.status}`);
@@ -1285,13 +1285,13 @@ app.get('/google', async (req, res) => {
   const msg = req.query.msg ? `<p class="g-msg">${esc(req.query.msg)}</p>` : '';
   let body;
   if (!google.configured) {
-    body = `<p>Add your Google client ID and secret to <code>config.json</code> (see <b>Adding events</b> in the README), then restart Kitchen Hub.</p>`;
+    body = `<p>Add your Google client ID and secret to <code>config.json</code> (see <b>Adding events</b> in the README), then restart Family Hub.</p>`;
   } else if (!isLocal(req)) {
     body = `<p>${st.connected ? `Connected. New events go to <b>${esc(st.calendar)}</b>.` : 'Not connected yet.'}</p>
       <p class="muted">Open this page on the kitchen PC (Week tab, then <i>Add event</i>) to sign in or change the calendar.</p>`;
   } else if (!st.connected || st.problem) {
     body = `${st.problem ? `<p class="g-msg">${esc(st.problem)}</p>` : ''}
-      <p>Sign in with the Google account whose calendar the family uses. Kitchen Hub can then add, change and delete events in one calendar you pick.</p>
+      <p>Sign in with the Google account whose calendar the family uses. Family Hub can then add, change and delete events in one calendar you pick.</p>
       <p><a class="g-btn" href="/google/connect">Sign in with Google</a></p>`;
   } else {
     let picker;
@@ -1309,10 +1309,10 @@ app.get('/google', async (req, res) => {
       <form method="post" action="/google/disconnect"><button class="g-ghost">Disconnect Google Calendar</button></form>`;
   }
   res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Google Calendar · Kitchen Hub</title>
+    <title>Google Calendar · Family Hub</title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
     <link rel="stylesheet" href="/style.css"></head>
-    <body class="g-page"><main><h1>Google Calendar</h1>${msg}${body}<p><a href="/">← Back to Kitchen Hub</a></p></main></body></html>`);
+    <body class="g-page"><main><h1>Google Calendar</h1>${msg}${body}<p><a href="/">← Back to Family Hub</a></p></main></body></html>`);
 });
 app.get('/google/connect', (req, res) => {
   if (!isLocal(req) || !google.configured) return res.redirect('/google');
@@ -1394,7 +1394,7 @@ prune();
 setInterval(prune, 15 * 60 * 1000);
 
 const server = app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Kitchen Hub running:`);
+  console.log(`Family Hub running:`);
   console.log(`  Display:  http://localhost:${PORT}`);
   console.log(`  Phone:    http://${lanAddress()}:${PORT}/phone`);
   // Videos added before this existed, or cut off by a restart; dates for photos added before dates were kept.

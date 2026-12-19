@@ -1,8 +1,8 @@
-# Kitchen Hub
+# Family Hub
 
 A family calendar, chore chart, shopping list, notes board and photo frame for a screen in your kitchen — plus one-click buttons for your streaming services. It runs on any Windows PC, everyone edits it from their phone, and everything stays on your home network.
 
-![Kitchen Hub during the day: today's timeline, a leave-by countdown, chores, the shopping list and the week ahead, dressed for Thanksgiving](docs/screenshots/day.png)
+![Family Hub during the day: today's timeline, a leave-by countdown, chores, the shopping list and the week ahead, dressed for Thanksgiving](docs/screenshots/day.png)
 
 ## What it does
 
@@ -38,17 +38,30 @@ The setup script installs everything else (Node.js).
 
 ## Setting up the kitchen PC
 
-1. **Download** this repository (green **Code** button → **Download ZIP**) and unzip it somewhere permanent, e.g. `C:\KitchenHub`.
+1. **Download** this repository (green **Code** button → **Download ZIP**) and unzip it somewhere permanent, e.g. `C:\FamilyHub`.
 2. **Run setup.** Open PowerShell **as administrator** (Start → type `powershell` → **Run as administrator**), then:
    ```powershell
-   cd C:\KitchenHub
+   cd C:\FamilyHub
    powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
    ```
-   This installs Node.js if needed, lets phones on your home network connect, keeps the PC from sleeping, stops Edge from ignoring full-screen mode, and starts Kitchen Hub every time you sign in.
+   This installs Node.js if needed, lets phones on your home network connect, keeps the PC from sleeping, stops Edge from ignoring full-screen mode, and starts Family Hub every time you sign in.
 3. **Edit `config.json`** (created by setup) with your family's names, calendar links and location — see [Configuration](#configuration).
 4. **Optional — automatic sign-in**, so the screen comes back by itself after a restart or power cut: press Win+R, run `netplwiz`, untick *Users must enter a user name and password to use this computer*. If that box is missing, first turn off *Settings → Accounts → Sign-in options → "For improved security, only allow Windows Hello sign-in"*.
 5. **Sign in to your streaming services** once in Edge.
-6. **Restart.** Kitchen Hub opens full screen when you sign in.
+6. **Restart.** Family Hub opens full screen when you sign in.
+
+### Updating
+
+Family Hub doesn't update itself. On the kitchen PC, open PowerShell in the Family Hub folder and run:
+
+```powershell
+git pull
+npm install
+```
+
+then restart the PC. If you installed from the ZIP, download it again and unzip it over the old folder (your `config.json` and `data` folder aren't in the ZIP, so they're kept), then run `npm install`.
+
+**Coming from Kitchen Hub?** Family Hub used to be called Kitchen Hub. Updating is all it takes: your folder can keep its old name, and everything in `config.json` and `data` carries over. If you run `setup.ps1` again, it swaps the old firewall rule and startup shortcut for new ones. On phones, the home-screen icon keeps its old name until you remove it and add the page again. Your Google Cloud app (see [Adding events](#adding-events-google-calendar)) can keep its old name too.
 
 ### On your phone
 
@@ -58,7 +71,7 @@ If the `.local` address doesn't open (some Android phones don't support it), use
 
 ### Using it away from home
 
-Kitchen Hub has no password, so **don't forward its port on your router**: anyone who found the address could read your calendar and post notes. Use [Tailscale](https://tailscale.com) instead (free for personal use). It links your phones and the kitchen PC into a private network that only your own devices can join.
+Family Hub has no password, so **don't forward its port on your router**: anyone who found the address could read your calendar and post notes. Use [Tailscale](https://tailscale.com) instead (free for personal use). It links your phones and the kitchen PC into a private network that only your own devices can join.
 
 1. On the kitchen PC, install Tailscale (`winget install Tailscale.Tailscale`) and sign in.
 2. On each phone, install the Tailscale app and sign in with the same account.
@@ -80,9 +93,9 @@ Windows normally treats Tailscale as a private network, so the firewall rule fro
 
 ## Configuration
 
-Settings live in `config.json` in the Kitchen Hub folder ([`config.example.json`](config.example.json) shows every option). Restart the PC, or the server, after changing it.
+Settings live in `config.json` in the Family Hub folder ([`config.example.json`](config.example.json) shows every option). Restart the PC, or the server, after changing it.
 
-The everyday options — Vietnamese, °F or °C, the slideshow, when the screen turns off, how early countdowns show and the decorations — can also be changed from a phone under **More → Settings**, with no restart. Those choices are saved in `data/settings.json` and take the place of the same options in `config.json`. Anyone on your home network can change them, like everything else in Kitchen Hub.
+The everyday options — Vietnamese, °F or °C, the slideshow, when the screen turns off, how early countdowns show and the decorations — can also be changed from a phone under **More → Settings**, with no restart. Those choices are saved in `data/settings.json` and take the place of the same options in `config.json`. Anyone on your home network can change them, like everything else in Family Hub.
 
 | Setting | What it does |
 | --- | --- |
@@ -109,7 +122,7 @@ The everyday options — Vietnamese, °F or °C, the slideshow, when the screen 
 
 ### Calendar links
 
-Kitchen Hub reads calendars through their private iCal links.
+Family Hub reads calendars through their private iCal links.
 
 - **Google:** on a computer, open calendar.google.com → ⚙ Settings → click the calendar on the left → *Integrate calendar* → copy **Secret address in iCal format**. Repeat for each calendar you want.
 - **iCloud:** on an iPhone, Calendar → Calendars → ⓘ next to the calendar → turn on **Public Calendar** → Share Link.
@@ -140,25 +153,25 @@ Treat private calendar links like passwords: anyone who has one can read that ca
 
 ### Adding events (Google Calendar)
 
-Optional. Once it's set up, *+ Add event* on the kitchen screen's Week tab and on the phone page's Calendar tab add events to one Google calendar, and tapping one of that calendar's events lets you change or delete it. The changes show up everywhere right away: Kitchen Hub reads that calendar straight from Google instead of through its iCal link, which can lag by hours. Your other calendars stay read-only.
+Optional. Once it's set up, *+ Add event* on the kitchen screen's Week tab and on the phone page's Calendar tab add events to one Google calendar, and tapping one of that calendar's events lets you change or delete it. The changes show up everywhere right away: Family Hub reads that calendar straight from Google instead of through its iCal link, which can lag by hours. Your other calendars stay read-only.
 
-Google only lets apps it knows write to a calendar, so you register Kitchen Hub as your own private app first. It takes about 10 minutes, once:
+Google only lets apps it knows write to a calendar, so you register Family Hub as your own private app first. It takes about 10 minutes, once:
 
-1. On a computer, open [console.cloud.google.com](https://console.cloud.google.com), signed in with the Google account that has the family calendar, and create a project (e.g. "Kitchen Hub").
+1. On a computer, open [console.cloud.google.com](https://console.cloud.google.com), signed in with the Google account that has the family calendar, and create a project (e.g. "Family Hub").
 2. **APIs & Services → Library:** search for *Google Calendar API* and click **Enable**.
-3. **Google Auth Platform** (or *OAuth consent screen*): fill in an app name ("Kitchen Hub") and your email. For **Audience**, choose **External**.
-4. **Branding:** fill in the developer contact email, and for **Application home page** and **Application privacy policy link** use `https://github.com/nthnle/kitchen-hub` and `https://github.com/nthnle/kitchen-hub#privacy`, and under **Authorized domains** add `github.com`. Leave the logo empty: adding one means Google has to review the app first. Save.
-5. **Audience:** click **Publish app** so its status is *In production*. Otherwise Google signs Kitchen Hub out every 7 days. You don't need to send it for verification.
+3. **Google Auth Platform** (or *OAuth consent screen*): fill in an app name ("Family Hub") and your email. For **Audience**, choose **External**.
+4. **Branding:** fill in the developer contact email, and for **Application home page** and **Application privacy policy link** use `https://github.com/nthnle/family-hub` and `https://github.com/nthnle/family-hub#privacy`, and under **Authorized domains** add `github.com`. Leave the logo empty: adding one means Google has to review the app first. Save.
+5. **Audience:** click **Publish app** so its status is *In production*. Otherwise Google signs Family Hub out every 7 days. You don't need to send it for verification.
 6. **Clients → Create client:** application type **Desktop app**. Copy the **Client ID** and **Client secret** into `config.json`:
    ```json
    "google": { "clientId": "1234-abc.apps.googleusercontent.com", "clientSecret": "GOCSPX-…" }
    ```
-7. Restart Kitchen Hub. On the kitchen screen, open the Week tab and click **+ Add event**, then **Sign in with Google**. Google warns that the app isn't verified (it's your own app): click **Advanced → Go to Kitchen Hub**, then **Continue**.
+7. Restart Family Hub. On the kitchen screen, open the Week tab and click **+ Add event**, then **Sign in with Google**. Google warns that the app isn't verified (it's your own app): click **Advanced → Go to Family Hub**, then **Continue**.
 8. Pick the calendar new events should go to, and you're done. To pick another one later, or disconnect, use *Google Calendar settings* at the bottom of the kitchen screen's *Add event* form.
 
 Good to know:
-- Kitchen Hub can only see and change events in the calendars you could already edit, and only uses the one you picked. It never emails the event's guests.
-- Like everything else in Kitchen Hub, adding and changing events needs no password: anyone on your home Wi-Fi (or your Tailscale network) can do it. Deleting asks twice.
+- Family Hub can only see and change events in the calendars you could already edit, and only uses the one you picked. It never emails the event's guests.
+- Like everything else in Family Hub, adding and changing events needs no password: anyone on your home Wi-Fi (or your Tailscale network) can do it. Deleting asks twice.
 - A repeating event (swim lessons every Tuesday) changes or deletes only the day you tapped. Change the whole series in Google Calendar.
 - Who: picking *Sam* saves the event as `Sam: …`, so it shows in Sam's color.
 - The sign-in is kept in `data\google.json`. If it stops working (you removed access, or changed your Google password), the screens say so and the calendar is read from its iCal link until you sign in again.
@@ -223,12 +236,12 @@ Under *More*:
 ## Troubleshooting
 
 - **Phone page won't load:** the phone must be on the same Wi-Fi (or on Tailscale). If the `.local` address doesn't work, use the PC's IP address (run `ipconfig` on the PC).
-- **Wi-Fi says connected but there's no internet:** some USB Wi-Fi adapters stall this way. Kitchen Hub checks every 30 seconds and disconnects and reconnects the Wi-Fi after about 90 seconds without an answer from the router. Each reconnect is noted in `data\network.log`. If that happens often, use an Ethernet cable.
+- **Wi-Fi says connected but there's no internet:** some USB Wi-Fi adapters stall this way. Family Hub checks every 30 seconds and disconnects and reconnects the Wi-Fi after about 90 seconds without an answer from the router. Each reconnect is noted in `data\network.log`. If that happens often, use an Ethernet cable.
 - **Not full screen:** press any key. Re-running `setup.ps1` as administrator turns off Edge's "startup boost", the usual cause.
 - **A note in the bottom-left corner:** the calendar, weather or server stopped updating. It clears itself once things recover.
 - **Weather not loading:** the screens get it from the server, which uses Open-Meteo and switches to the National Weather Service when Open-Meteo is down (US only; that forecast has no UV index). Until one answers, the last forecast stays up with "Weather last updated …" in the corner. `data\server-error.log` says what each service answered.
 - **"Couldn't update the calendar":** the calendar link in `config.json` is wrong or was reset. Copy it again.
-- **"Can't reach the Kitchen Hub server":** check `data\server-error.log`. The server restarts itself within a few seconds if it stops.
+- **"Can't reach the Family Hub server":** check `data\server-error.log`. The server restarts itself within a few seconds if it stops.
 - **Slideshow flickers on an older PC:** update the graphics driver. Photos are already shrunk to screen size before they're shown.
 - **Slideshow videos stutter:** check that `npm install` has run since you updated; the slideshow plays a light copy of each video, made with ffmpeg. Copies are kept in `data\slideshow`.
 - **A video never shows in the slideshow:** the PC couldn't convert or play it, so it's skipped (`data\server-error.log` says why). An iPhone can still play it on the phone page.
@@ -237,7 +250,7 @@ Under *More*:
 
 ## Privacy
 
-Kitchen Hub has no accounts and no cloud service of its own. Your notes, chores, shopping list and photos are stored in the `data` folder on the kitchen PC and never leave your home network (or your private Tailscale network, if you [use it away from home](#using-it-away-from-home)). To get its information, the PC contacts:
+Family Hub has no accounts and no cloud service of its own. Your notes, chores, shopping list and photos are stored in the `data` folder on the kitchen PC and never leave your home network (or your private Tailscale network, if you [use it away from home](#using-it-away-from-home)). To get its information, the PC contacts:
 
 - your calendar providers (the links in `config.json`), and Google's Calendar API if you [connected it](#adding-events-google-calendar),
 - [Open-Meteo](https://open-meteo.com) for weather and air quality, and the [National Weather Service](https://www.weather.gov) for alerts and as the backup forecast (both only receive your configured location),

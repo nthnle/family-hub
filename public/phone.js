@@ -18,7 +18,7 @@ const offlineError = (e) => e instanceof TypeError; // fetch couldn't reach the 
 
 async function act(fn) {
   try { await fn(); } catch (e) {
-    alert(offlineError(e) ? 'No connection to the Kitchen Hub. Try again when you’re back online.' : `That didn't save: ${e.message}`);
+    alert(offlineError(e) ? 'No connection to the Family Hub. Try again when you’re back online.' : `That didn't save: ${e.message}`);
   }
   load(true);
 }
@@ -87,7 +87,7 @@ function setOnline(v) {
   box.hidden = v;
   if (!v) {
     const at = savedAt ? new Date(savedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : null;
-    box.textContent = `No connection to the Kitchen Hub.${at ? ` Showing what was there at ${at}.` : ''}`
+    box.textContent = `No connection to the Family Hub.${at ? ` Showing what was there at ${at}.` : ''}`
       + (queue.length ? ' Your shopping list changes will sync when you’re back online.' : '');
   }
 }
@@ -484,7 +484,7 @@ function stuffDialog(title, fields, onSave, extra = []) {
       dlg.close();
       load(true);
     } catch (err) {
-      status.textContent = offlineError(err) ? 'No connection to the Kitchen Hub. Try again on the home Wi-Fi.' : err.message;
+      status.textContent = offlineError(err) ? 'No connection to the Family Hub. Try again on the home Wi-Fi.' : err.message;
       dlg.querySelectorAll('button').forEach((b) => { b.disabled = false; });
     }
   });
@@ -547,7 +547,7 @@ function editStuff(item) {
       setTimeout(() => { delete del.dataset.armed; del.textContent = 'Delete'; }, 4000);
       return;
     }
-    try { await stuffSend('DELETE', `/api/stuff/${item.id}`); dlg.close(); load(true); } catch (err) { alert(offlineError(err) ? 'No connection to the Kitchen Hub.' : err.message); }
+    try { await stuffSend('DELETE', `/api/stuff/${item.id}`); dlg.close(); load(true); } catch (err) { alert(offlineError(err) ? 'No connection to the Family Hub.' : err.message); }
   });
 }
 
@@ -559,7 +559,7 @@ function spotTools(s) {
     const f = e.target.files[0];
     if (!f) return;
     label.textContent = 'Uploading…';
-    try { await uploadSpotPhoto(s, f); } catch (err) { alert(offlineError(err) ? 'No connection to the Kitchen Hub.' : err.message); }
+    try { await uploadSpotPhoto(s, f); } catch (err) { alert(offlineError(err) ? 'No connection to the Family Hub.' : err.message); }
     load(true);
   } });
   return el('div', { class: 'spot-tools' },
@@ -804,7 +804,7 @@ document.getElementById('cal-refresh').addEventListener('click', async (e) => {
     const r = await api.send('POST', '/api/calendar/refresh');
     e.target.textContent = r.errors.length ? `Problem: ${r.errors.join('; ')}` : 'Updated ✓';
   } catch {
-    e.target.textContent = 'Couldn’t reach the Kitchen Hub';
+    e.target.textContent = 'Couldn’t reach the Family Hub';
   }
   setTimeout(() => { e.target.textContent = 'Update calendar now'; }, 4000);
 });
