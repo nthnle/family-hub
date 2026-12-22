@@ -118,6 +118,7 @@ function choresForToday(chores, date = new Date()) {
   const dow = date.getDay();
   const day = ymd(date);
   const shown = chores.filter((c) => {
+    if (c.every) return !!c.due && c.due <= day; // every few weeks or months: due (the server works out when), and stays until done
     if (c.pickup) return c.date === day || (c.pickup === day && date.getHours() < 12 && (!c.doneOn || c.doneOn === day));
     if (c.date) return c.date === day || (c.date < day && (!c.doneOn || c.doneOn === day));
     if (c.late && c.late < day && (!c.doneOn || c.doneOn === day)) return true; // a weekly chore missed on its day
@@ -126,13 +127,17 @@ function choresForToday(chores, date = new Date()) {
   const rank = (c) => ((c.date || c.late) && (c.date || c.late) < day ? 0 : c.pickup ? 1 : 2);
   return shown.map((c, i) => [rank(c), i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
 }
-// One-time chores set for tomorrow, shown grayed out under today's so you can see they were added.
-// (Repeating chores and trash aren't included; they'd just repeat today's list.)
+// One-time chores set for tomorrow (and every-few-weeks ones due tomorrow), shown grayed out
+// under today's so you can see they're coming. (Daily and weekly chores and trash aren't
+// included; they'd just repeat today's list.)
 function choresForTomorrow(chores, date = new Date()) {
   const t = new Date(date); t.setDate(t.getDate() + 1);
   const day = ymd(t);
-  return chores.filter((c) => c.date === day && !c.pickup);
+  return chores.filter((c) => (c.every ? c.due === day : c.date === day && !c.pickup));
 }
+// How often an every-few-weeks chore comes due: "Every 2 weeks", "Monthly"; short for the kitchen screen's tags.
+const EVERY_NAMES = { w2: 'Every 2 weeks', w3: 'Every 3 weeks', m1: 'Every month', m3: 'Every 3 months' };
+const EVERY_SHORT = { w2: 'every 2 wks', w3: 'every 3 wks', m1: 'monthly', m3: 'every 3 mo' };
 // "from yesterday", "from Sat", "from Nov 14" for a chore carried over; "pickup today" for missed trash.
 function lateLabel(c, today = new Date()) {
   const day = ymd(today);
@@ -145,8 +150,16 @@ function lateLabel(c, today = new Date()) {
     : `from ${d.toLocaleDateString([], { month: 'short', day: 'numeric' })}`;
 }
 
-// How often a chore happens, in words: "Daily", "Mon Wed", "Tomorrow only", "Sat, Nov 28 only".
+// How often a chore happens, in words: "Daily", "Mon Wed", "Tomorrow only", "Sat, Nov 28 only",
+// "Every 2 weeks · next Sat, Jan 3".
 function choreWhen(c, today = new Date()) {
+  if (c.every) {
+    const next = c.next || c.due || c.start;
+    const n = Math.round((new Date(`${next}T12:00`) - new Date(`${ymd(today)}T12:00`)) / 864e5);
+    const when = n === 0 ? 'due today' : n === 1 ? 'next tomorrow' : n < 0 ? `not done yet, ${lateLabel({ late: next }, today)}`
+      : `next ${new Date(`${next}T12:00`).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}`;
+    return `${EVERY_NAMES[c.every]} · ${when}`;
+  }
   if (c.date) {
     const d = new Date(`${c.date}T12:00`);
     const n = Math.round((d - new Date(`${ymd(today)}T12:00`)) / 864e5);
@@ -156,39 +169,53 @@ function choreWhen(c, today = new Date()) {
   return c.days && c.days.length ? c.days.map((d) => DAY_NAMES[d]).join(' ') : 'Daily';
 }
 
-// The "When" control on chore forms: repeat on weekdays, or just once (today, tomorrow, a date).
+// The "When" control on chore forms: repeat on weekdays, every few weeks or months (from a
+// first date), or just once (today, tomorrow, a date).
 function whenPicker({ select, days, date, hint, today = () => new Date() }) {
   const dayStr = (n) => { const d = today(); d.setDate(d.getDate() + n); return ymd(d); };
   select.replaceChildren(
     el('option', { value: 'repeat' }, 'Every week'),
+    ...Object.entries(EVERY_NAMES).map(([v, name]) => el('option', { value: v }, name)),
     el('option', { value: 'today' }, 'Just today'),
     el('option', { value: 'tomorrow' }, 'Just tomorrow'),
     el('option', { value: 'date' }, 'Just once, on a date…'));
+  const isEvery = () => select.value in EVERY_NAMES;
+  const hintText = hint && hint.textContent;
   const sync = () => {
     days.hidden = select.value !== 'repeat';
-    if (hint) hint.hidden = select.value !== 'repeat';
-    date.hidden = select.value !== 'date';
-    date.required = select.value === 'date';
+    date.hidden = select.value !== 'date' && !isEvery();
+    date.required = !date.hidden;
+    date.title = isEvery() ? 'First time' : '';
+    date.setAttribute('aria-label', isEvery() ? 'First time' : 'Date');
+    if (hint) {
+      hint.hidden = select.value !== 'repeat' && !isEvery();
+      hint.textContent = isEvery() ? 'First time on this date, then counted from the day it’s done.' : hintText;
+    }
   };
   select.addEventListener('change', () => {
     date.min = dayStr(0);
     if (select.value === 'date' && !date.value) date.value = dayStr(2);
+    if (isEvery() && !date.value) date.value = dayStr(0);
     sync();
   });
   const checks = () => [...days.querySelectorAll('input')];
   const picker = {
-    // The fields to send: { days } for a repeating chore, { days: [], date } for a one-time one.
+    // The fields to send: { days } for a weekly chore, { days: [], every, start } for an
+    // every-few-weeks one, { days: [], date } for a one-time one.
     get() {
       const v = select.value;
       if (v === 'repeat') return { days: checks().filter((i) => i.checked).map((i) => Number(i.value)) };
+      if (isEvery()) return { days: [], every: v, start: date.value };
       return { days: [], date: v === 'today' ? dayStr(0) : v === 'tomorrow' ? dayStr(1) : date.value };
     },
     set(c) {
-      checks().forEach((i) => { i.checked = !c.date && (c.days || []).includes(Number(i.value)); });
-      select.value = !c.date ? 'repeat' : c.date === dayStr(0) ? 'today' : c.date === dayStr(1) ? 'tomorrow' : 'date';
-      date.value = select.value === 'date' ? c.date : '';
+      checks().forEach((i) => { i.checked = !c.date && !c.every && (c.days || []).includes(Number(i.value)); });
+      select.value = c.every || (!c.date ? 'repeat' : c.date === dayStr(0) ? 'today' : c.date === dayStr(1) ? 'tomorrow' : 'date');
+      // An every-few-weeks chore shows when it's next due; saving keeps that unless you change it.
+      const shown = c.every ? c.next || c.due || c.start : select.value === 'date' ? c.date : '';
+      date.value = shown;
       // A late chore keeps its old date unless you change it.
-      date.min = c.date && c.date < dayStr(0) ? c.date : dayStr(0);
+      date.min = shown && shown < dayStr(0) ? shown : dayStr(0);
       sync();
     },
     reset() { picker.set({}); },

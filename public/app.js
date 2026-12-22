@@ -235,10 +235,11 @@ function groceryCard() {
 }
 // Your chores plus the trash nights from config.json.
 const allChores = () => [...S.chores, ...(S.trash || [])];
-// "from Sat" on a chore carried over from an earlier day.
+// "from Sat" on a chore carried over from an earlier day; "monthly" on one that comes due every few weeks or months.
 function lateTag(c) {
   const t = lateLabel(c, now());
-  return t ? el('span', { class: 'late-tag' }, t) : null;
+  if (t) return el('span', { class: 'late-tag' }, t);
+  return c.every ? el('span', { class: 'late-tag every-tag' }, EVERY_SHORT[c.every]) : null;
 }
 function choreStats() {
   const todays = choresForToday(allChores(), now());
@@ -871,7 +872,7 @@ document.getElementById('chore-add').addEventListener('submit', (e) => {
   const title = input.value.trim();
   if (!title) return input.focus();
   const when = caWhen.get();
-  if (when.date === '') return document.getElementById('ca-date').focus();
+  if (when.date === '' || when.start === '') return document.getElementById('ca-date').focus();
   const person = document.getElementById('ca-person').value;
   input.value = '';
   caWhen.reset();

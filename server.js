@@ -395,7 +395,7 @@ app.get('/api/state', (req, res) => {
     screenOffAt: config.screenOffAt === undefined ? '0:00' : config.screenOffAt, // false = never
     calendar: { ...calendarCache, noSchool: [...new Set([...calendarCache.noSchool, ...configDaysOff()])].sort() },
     google: google.status(),
-    chores: state.chores.map((c) => (c.date ? { ...c, doneOn: doneOn(c) } : withLate(c, today))),
+    chores: state.chores.map((c) => (c.every ? withDue(c, today) : c.date ? { ...c, doneOn: doneOn(c) } : withLate(c, today))),
     trash: trashChores(),
     doneToday: state.done[today] || [],
     stars: starCounts(),
@@ -471,12 +471,18 @@ const findOr404 = (list, req, res) => {
 };
 
 // Chores
-// A chore repeats on its weekdays (none = every day), or happens once on "date" (YYYY-MM-DD).
+// A chore repeats on its weekdays (none = every day), or happens once on "date" (YYYY-MM-DD),
+// or comes due every few weeks or months ("every": w2, w3, m1, m3): first on "start", then
+// counted from the day it was last checked off.
+const EVERY = ['w2', 'w3', 'm1', 'm3'];
+const isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 function choreFields(body) {
   const title = String(body.title || '').trim().slice(0, 80);
   if (!title) return null;
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? body.date : undefined;
-  return { title, person: String(body.person || '').slice(0, 40), days: date ? [] : cleanDays(body.days), date };
+  const person = String(body.person || '').slice(0, 40);
+  if (EVERY.includes(body.every) && isDay(body.start)) return { title, person, days: [], date: undefined, every: body.every, start: body.start };
+  const date = isDay(body.date) ? body.date : undefined;
+  return { title, person, days: date ? [] : cleanDays(body.days), date, every: undefined, start: undefined };
 }
 app.post('/api/chores', (req, res) => {
   const f = choreFields(req.body);
@@ -491,8 +497,10 @@ app.put('/api/chores/:id', (req, res) => {
   const item = findOr404(state.chores, req, res);
   if (!item) return;
   // New days only count from today, so a change doesn't make an old day look missed.
-  if (String(f.days || []) !== String(item.days || [])) item.since = localDate();
+  // A new start date or "every" starts the count over from that date.
+  if (String(f.days || []) !== String(item.days || []) || f.every !== item.every || f.start !== item.start) item.since = localDate();
   Object.assign(item, f);
+  if (!item.every) { delete item.lastDone; delete item.prevDone; }
   saveState();
   res.json({ ok: true });
 });
@@ -507,9 +515,21 @@ app.post('/api/chores/:id/toggle', (req, res) => {
   const i = list.indexOf(req.params.id);
   if (i >= 0) list.splice(i, 1);
   else list.push(req.params.id);
-  // Forget completions older than 60 days.
+  // Forget completions older than 60 days. A chore that comes due every few months
+  // remembers its own last day, so its count survives that.
   const cutoff = localDate(new Date(Date.now() - 60 * 864e5));
   for (const d of Object.keys(state.done)) if (d < cutoff) delete state.done[d];
+  const chore = state.chores.find((c) => c.id === req.params.id);
+  if (chore && chore.every) {
+    if (i < 0) {
+      if (chore.lastDone !== today) chore.prevDone = chore.lastDone; // so unchecking it today puts it back
+      chore.lastDone = today;
+    } else if (chore.lastDone === today) {
+      const before = lastDoneBefore(chore, today);
+      if (before) chore.lastDone = before; else delete chore.lastDone;
+      delete chore.prevDone;
+    }
+  }
   saveState();
   res.json({ ok: true });
 });
@@ -530,6 +550,34 @@ function withLate(c, today) {
     return { ...c, late, doneOn: done };
   }
   return c;
+}
+
+// "every" chores: the last day it was checked off before `today` (since its schedule was set),
+// then when it's due: `start` until it's first done, then that day plus 2 weeks, a month...
+// `late` (as for weekly chores) when it's overdue; `next` is when it's due after today's check-off.
+function lastDoneBefore(c, today) {
+  const since = c.since || '';
+  const fromLog = Object.keys(state.done).sort().reverse().find((d) => d < today && d >= since && state.done[d].includes(c.id));
+  const kept = [c.lastDone, c.prevDone].filter((d) => d && d < today && d >= since);
+  return [fromLog, ...kept].filter(Boolean).sort().pop();
+}
+function addEvery(day, every) {
+  const d = new Date(`${day}T12:00`);
+  const n = Number(every.slice(1));
+  if (every[0] === 'w') d.setDate(d.getDate() + 7 * n);
+  else {
+    const dom = d.getDate();
+    d.setDate(1);
+    d.setMonth(d.getMonth() + n);
+    d.setDate(Math.min(dom, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); // Jan 31 → Feb 28
+  }
+  return localDate(d);
+}
+function withDue(c, today) {
+  const last = lastDoneBefore(c, today);
+  const due = last ? addEvery(last, c.every) : c.start;
+  const doneToday = (state.done[today] || []).includes(c.id);
+  return { ...c, due, next: doneToday ? addEvery(today, c.every) : due, ...(due < today ? { late: due } : {}) };
 }
 
 // The first day a one-time chore was checked off, on or after its date (so moving it to a new date starts it fresh).
