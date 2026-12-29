@@ -22,8 +22,11 @@ if ($Watchdog) {
 # Some USB Wi-Fi adapters stall: Windows still shows "connected" but nothing gets through, not even to
 # the router, until someone disconnects and reconnects. Check every 30 seconds and, after about
 # 90 seconds of the router not answering, do that reconnect automatically.
+# Windows also won't reconnect by itself after a disconnect like that (or sometimes after waking
+# from sleep), so whenever Wi-Fi is down, keep asking it to join the last network that worked.
 if ($WifiHeal) {
     $netLog = Join-Path $root 'data\network.log'
+    $lastFile = Join-Path $root 'data\wifi-last.txt'  # "interface|profile" of the last good connection
     function Write-NetLog($msg) { "$(Get-Date -Format s) $msg" | Out-File $netLog -Append -Encoding utf8 }
     function Get-Wifi {
         # The first connected Wi-Fi interface from netsh: its name and the saved profile it uses.
@@ -37,12 +40,31 @@ if ($WifiHeal) {
             }
         }
     }
+    $last = $null
+    if (Test-Path $lastFile) {
+        $parts = (Get-Content $lastFile -Raw).Trim() -split '\|', 2
+        if ($parts.Count -eq 2) { $last = @{ Name = $parts[0]; Profile = $parts[1] } }
+    }
     $fails = 0
+    $down = 0
     $lastFix = [datetime]::MinValue
     while ($true) {
         Start-Sleep -Seconds 30
         $wifi = Get-Wifi
-        if (-not $wifi) { $fails = 0; continue }  # Wi-Fi off or not connected: Windows handles that itself
+        if (-not $wifi) {
+            $fails = 0
+            if (-not $last) { continue }  # never seen a working network yet: nothing to rejoin
+            # Not connected: ask Windows to join the last good network, every 30 seconds until it does.
+            $down++
+            if ($down -eq 1) { Write-NetLog "Wi-Fi isn't connected; rejoining $($last.Profile)" }
+            netsh wlan connect name="$($last.Profile)" interface="$($last.Name)" | Out-Null
+            continue
+        }
+        if ($down) { Write-NetLog "Wi-Fi is connected again after $([math]::Ceiling($down / 2)) min"; $down = 0 }
+        if (-not $last -or $last.Name -ne $wifi.Name -or $last.Profile -ne $wifi.Profile) {
+            $last = @{ Name = $wifi.Name; Profile = $wifi.Profile }
+            "$($wifi.Name)|$($wifi.Profile)" | Out-File $lastFile -Encoding utf8
+        }
         $gw = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -InterfaceAlias $wifi.Name -ErrorAction SilentlyContinue |
             Sort-Object RouteMetric | Select-Object -First 1 -ExpandProperty NextHop
         # The router is the real test; the internet check covers a router that doesn't answer pings.
