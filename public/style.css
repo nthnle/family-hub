@@ -611,7 +611,7 @@ body.g-page { padding: 2rem 1rem; }
 .kb3 { transform-origin: 70% 70%; }
 /* Starts slightly zoomed in so a photo's edge never lines up with the cell edge,
    which can show as a flickering 1px seam while it animates. */
-@keyframes kenburns { from { transform: scale(1.03) translateZ(0); } to { transform: scale(1.1) translateZ(0); } }
+@keyframes kenburns { from { transform: scale(var(--zoom-from, 1.03)) translateZ(0); } to { transform: scale(var(--zoom-to, 1.1)) translateZ(0); } }
 @media (prefers-reduced-motion: reduce) { .kb { animation: none; } }
 .frame-clock { position: absolute; left: 2rem; bottom: 1.5rem; padding: 0.8rem 1.2rem; border-radius: 18px; background: rgba(255, 250, 243, 0.88); color: var(--ink); }
 #frame-time { font-family: Outfit, sans-serif; font-size: 2.6rem; font-weight: 600; line-height: 1.05; }

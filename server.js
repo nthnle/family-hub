@@ -955,8 +955,8 @@ async function syncPhotoDates() {
 // Where the faces are in each photo, so the slideshow keeps them in view when it crops: the box around
 // the main faces as fractions of the photo ({x, y, w, h}). Found once per photo by YuNet, a small face
 // detector (models/, MIT license) run with onnxruntime; it finds faces turned away, tilted or looking down,
-// which the detector built into Windows missed. Faces much smaller than the biggest one are people in the
-// background and don't count. Cats are found too, by YOLOX (models/, Apache 2.0 license), and kept in
+// which the detector built into Windows missed. Faces under a third the size of the biggest one are people in
+// the background and don't count; `n` is how many do, so a group can be shown whole when it won't fit. Cats are found too, by YOLOX (models/, Apache 2.0 license), and kept in
 // the box along with the faces. No faces or cats (a view): the spot that stands out most, by sharp's
 // "attention" crop, as a box with no size ({x, y, w: 0, h: 0, spot: true}). { none: true }: nothing to aim at.
 // Each entry notes how it was found (`by`), so photos are looked at again when a better way is available.
@@ -971,7 +971,7 @@ const FACE_SIZE = 640; // the model looks at a 640 × 640 picture
 // ones (FACE_MAYBE: a baby half hidden, a face in shadow) count too, so the crop takes in everyone.
 const FACE_SURE = 0.6, FACE_MAYBE = 0.5;
 let faceModel = null; // the loaded model (a promise), or null when it can't be used
-const FACES_BY = 'yunet2+pets2'; // a new name here looks at every photo again
+const FACES_BY = 'yunet3+pets2'; // a new name here looks at every photo again
 const PET_MODEL = path.join(ROOT, 'models', 'object_detection_yolox_2022nov_int8.onnx');
 let petModel = null;
 // YOLOX knows 80 kinds of things. Pets: cat, and dog and bear, which it sometimes calls a curled-up or blurry cat.
@@ -1049,7 +1049,9 @@ async function attentionSpot(file) {
 // when everything won't fit in the spot, the slideshow keeps the faces in view first.
 function faceBox({ w, h, faces, pets = [] }) {
   const biggest = Math.max(0, ...faces.map((f) => f[2]));
-  const main = faces.filter((f) => f[2] >= biggest * 0.4);
+  // The model's boxes stop at the forehead and chin: add room for the whole head.
+  const main = faces.filter((f) => f[2] >= biggest * 0.33).map(([x, y, fw, fh]) => [x - fw * 0.15, y - fh * 0.3, fw * 1.3, fh * 1.4]);
+  const n = main.length;
   const around = (list) => {
     const x1 = Math.max(0, Math.min(...list.map((f) => f[0]))), y1 = Math.max(0, Math.min(...list.map((f) => f[1])));
     const x2 = Math.min(w, Math.max(...list.map((f) => f[0] + f[2]))), y2 = Math.min(h, Math.max(...list.map((f) => f[1] + f[3])));
@@ -1057,8 +1059,8 @@ function faceBox({ w, h, faces, pets = [] }) {
     return { x: r(x1 / w), y: r(y1 / h), w: r((x2 - x1) / w), h: r((y2 - y1) / h) };
   };
   if (!main.length && !pets.length) return null;
-  if (!pets.length) return around(main);
-  return main.length ? { ...around([...main, ...pets]), people: around(main) } : around(pets);
+  if (!pets.length) return { ...around(main), n };
+  return main.length ? { ...around([...main, ...pets]), people: around(main), n } : around(pets);
 }
 let facingPhotos = false;
 async function syncPhotoFaces() {

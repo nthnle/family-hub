@@ -1176,42 +1176,67 @@ function buildSlide(layout) {
     // strips it draws the zoom in, which showed as a flickering black line; now the gap shows the photo.
     return el('div', { class: 'cell', style: fit ? null : `background-image:url("${p.src}")` },
       fit ? el('div', { class: 'blur', style: `background-image:url("${p.src}")` }) : null,
-      el('img', { src: p.src, alt: '', class: `kb kb${Math.floor(Math.random() * 4)}${fit ? ' fit' : ''}`, 'data-name': fit ? null : p.name, 'data-ratio': p.ratio }),
+      el('img', { src: p.src, alt: '', class: `kb kb${Math.floor(Math.random() * 4)}${fit ? ' fit' : ''}`, 'data-name': p.name, 'data-ratio': p.ratio }),
       photoDateTag(p.name));
   }));
 }
-// A cropped photo is normally cut evenly from both sides. When the server found faces in it,
-// cut it so they sit in the middle of the spot instead (as far as the photo allows), and zoom toward them.
-// The box takes in cats too; when it won't all fit, the faces (box.people) stay in view first.
-// With no faces or cats, the server gives the spot that stands out most instead (a box with no size).
+// How to place a photo in its spot (cw × ch) so the faces the server found stay in view. A cropped photo
+// is normally cut evenly from both sides; instead, cut it so they sit in the middle (as far as the photo
+// allows), and zoom toward them. The box takes in cats too; when it won't all fit, the faces (box.people)
+// stay in view first. With no faces or cats, the server gives the spot that stands out most instead (a box
+// with no size). A group too spread out for the crop is shown whole (`fit`), and the zoom stops before
+// it would push anyone in a group out.
+const ZOOM_FROM = 1.03, ZOOM_TO = 1.1; // the same as in the kenburns animation
+function placePhoto(box, ratio, cw, ch, fit) {
+  const people = box.people || box, group = box.n > 1;
+  // How much of the photo's width and height is in view when it fills the spot.
+  let seenW = Math.min(1, cw / ch / ratio), seenH = Math.min(1, (ch / cw) * ratio);
+  if (group && (people.w * ZOOM_FROM > seenW || people.h * ZOOM_FROM > seenH)) fit = true;
+  // Shown whole, the spot is bigger than the photo one way: more than all of it is "in view".
+  if (fit) [seenW, seenH] = [Math.max(1, cw / ch / ratio), Math.max(1, (ch / cw) * ratio)];
+  const axis = (start, size, keepStart, keepSize, seen) => {
+    // Where the part in view starts (as a fraction of the photo): centered on the box, then moved as
+    // little as needed to keep the faces in, then kept inside the photo.
+    let t = (1 - seen) / 2;
+    if (seen < 1) {
+      t = start + size / 2 - seen / 2;
+      if (keepSize <= seen) t = Math.min(keepStart, Math.max(keepStart + keepSize - seen, t));
+      t = Math.min(1 - seen, Math.max(0, t));
+    }
+    // Where the faces end up in the spot, from 0 to 1.
+    return { pos: seen < 1 ? t / (1 - seen) : 0.5, from: (keepStart - t) / seen, size: keepSize / seen };
+  };
+  const x = axis(box.x, box.w, people.x, people.w, seenW), y = axis(box.y, box.h, people.y, people.h, seenH);
+  const zoom = group ? Math.max(1, Math.min(ZOOM_TO, 1 / x.size, 1 / y.size)) : ZOOM_TO;
+  // The point to zoom toward: the middle of the faces, moved as needed so both ends of a group stay in.
+  const toward = ({ from, size }) => {
+    const mid = from + size / 2, cut = 1 - 1 / zoom;
+    if (!group || cut < 0.001) return mid;
+    return Math.min(1, Math.max(0, Math.min(from / cut, Math.max((from + size - 1 / zoom) / cut, mid))));
+  };
+  return { fit, px: x.pos, py: y.pos, zoom, zx: toward(x), zy: toward(y) };
+}
 function aimAtFaces(slide) {
   for (const img of slide.querySelectorAll('img[data-name]')) {
     const box = S.photoFaces && S.photoFaces[img.dataset.name];
     if (!box) continue;
-    const { width: cw, height: ch } = img.parentNode.getBoundingClientRect();
+    const cell = img.parentNode, { width: cw, height: ch } = cell.getBoundingClientRect();
     if (!cw || !ch) continue;
-    const ratio = Number(img.dataset.ratio);
-    // How much of the photo's width and height fits in the spot when it fills it.
-    const seenW = Math.min(1, cw / ch / ratio), seenH = Math.min(1, (ch / cw) * ratio);
-    // Where the part in view starts (as a fraction of the photo), turned into the object-position fraction:
-    // centered on the box, then moved as little as needed to keep the faces in, then kept inside the photo.
-    const aim = (start, size, seen, keepStart, keepSize) => {
-      if (seen >= 1) return 0.5;
-      let t = start + size / 2 - seen / 2;
-      if (keepSize != null && keepSize <= seen) t = Math.min(keepStart, Math.max(keepStart + keepSize - seen, t));
-      return Math.min(1, Math.max(0, t / (1 - seen)));
-    };
-    const p = box.people;
-    const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
-    const px = aim(box.x, box.w, seenW, p && p.x, p && p.w), py = aim(box.y, box.h, seenH, p && p.y, p && p.h);
-    const pos = `${(px * 100).toFixed(1)}% ${(py * 100).toFixed(1)}%`;
-    img.style.objectPosition = pos;
-    img.parentNode.style.backgroundPosition = pos; // the still copy behind it lines up too
-    // Where the faces end up in the spot, as the point to zoom toward.
-    const at = (center, seen, p) => (seen >= 1 ? center : (center - p * (1 - seen)) / seen);
-    const zx = p ? p.x + p.w / 2 : cx, zy = p ? p.y + p.h / 2 : cy; // toward the faces when there are cats too
-    img.style.transformOrigin = `${(at(zx, seenW, px) * 100).toFixed(1)}% ${(at(zy, seenH, py) * 100).toFixed(1)}%`;
+    const whole = img.classList.contains('fit');
+    const at = placePhoto(box, Number(img.dataset.ratio), cw, ch, whole);
+    const pct = (a, b) => `${(a * 100).toFixed(1)}% ${(b * 100).toFixed(1)}%`;
+    if (at.fit && !whole) showWhole(img);
+    if (!at.fit) img.style.objectPosition = cell.style.backgroundPosition = pct(at.px, at.py); // the still copy behind it lines up too
+    img.style.transformOrigin = pct(at.zx, at.zy);
+    img.style.setProperty('--zoom-from', Math.min(ZOOM_FROM, at.zoom).toFixed(4));
+    img.style.setProperty('--zoom-to', at.zoom.toFixed(4));
   }
+}
+// Turn a cropped photo into one shown whole, over a blurred copy of itself.
+function showWhole(img) {
+  img.classList.add('fit');
+  img.parentNode.style.backgroundImage = 'none';
+  img.before(el('div', { class: 'blur', style: `background-image:url("${img.getAttribute('src')}")` }));
 }
 
 async function showNext(run) {
